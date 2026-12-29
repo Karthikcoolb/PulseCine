@@ -3,6 +3,8 @@ package com.pulsecine.app.ui
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
@@ -110,13 +112,14 @@ fun VideoPlayerScreen(
         history.add(latestFrame.intensity.coerceIn(0f, 1f))
     }
 
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val bufferSink = remember {
         HapticAudioBufferSink(
             settingsProvider = { latestSettings },
             activePredicate = { isPlaying && sidecarAhap == null },
             onHapticFrame = { frame ->
                 hapticEngine.submitFrame(frame, latestSettings) { effective ->
-                    latestFrame = effective
+                    mainHandler.post { latestFrame = effective }
                 }
             }
         )

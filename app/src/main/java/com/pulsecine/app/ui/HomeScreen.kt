@@ -113,7 +113,7 @@ fun HomeScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Image(
-                painter = painterResource(id = R.mipmap.ic_launcher),
+                painter = painterResource(id = R.drawable.app_logo),
                 contentDescription = "PulseCine icon",
                 modifier = Modifier
                     .size(52.dp)

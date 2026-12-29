@@ -25,11 +25,12 @@ import kotlin.math.sqrt
 class TieredHapticEngine(context: Context) : SensorEventListener {
 
     private val appContext = context.applicationContext
-    private val vibrator: Vibrator = HapticCapability.getVibrator(appContext)
+    private val vibrator: Vibrator? = HapticCapability.getVibrator(appContext)
     val capability: HapticCapability = HapticCapability.detect(appContext)
 
-    private val sensorManager = appContext.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-    private val accelerometer: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+    private val sensorManager: SensorManager? =
+        appContext.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+    private val accelerometer: Sensor? = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
 
     private val workerThread = HandlerThread("PulseCine-Haptics").apply { start() }
     private val handler = Handler(workerThread.looper)
@@ -64,15 +65,16 @@ class TieredHapticEngine(context: Context) : SensorEventListener {
     }
 
     fun startSensors() {
+        val sm = sensorManager ?: return
         if (!sensorRegistered && accelerometer != null) {
-            sensorManager.registerListener(this, accelerometer, SensorManager.SENSOR_DELAY_NORMAL)
+            sm.registerListener(this, accelerometer, SensorManager.SENSOR_DELAY_NORMAL)
             sensorRegistered = true
         }
     }
 
     fun stopSensors() {
         if (sensorRegistered) {
-            sensorManager.unregisterListener(this)
+            sensorManager?.unregisterListener(this)
             sensorRegistered = false
         }
     }
@@ -244,17 +246,18 @@ class TieredHapticEngine(context: Context) : SensorEventListener {
     }
 
     private fun vibrate(effect: VibrationEffect) {
+        val vib = vibrator ?: return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val attrs = mediaVibrationAttributes
                 if (attrs != null) {
-                    vibrator.vibrate(effect, attrs)
+                    vib.vibrate(effect, attrs)
                 } else {
-                    vibrator.vibrate(effect)
+                    vib.vibrate(effect)
                 }
             } else {
                 @Suppress("DEPRECATION")
-                vibrator.vibrate(effect, legacyAudioAttributes)
+                vib.vibrate(effect, legacyAudioAttributes)
             }
         } catch (_: Throwable) {
             // Never crash playback due to vendor haptic service glitches
@@ -264,7 +267,7 @@ class TieredHapticEngine(context: Context) : SensorEventListener {
     fun cancel() {
         handler.removeCallbacksAndMessages(null)
         try {
-            vibrator.cancel()
+            vibrator?.cancel()
         } catch (_: Throwable) {
         }
     }

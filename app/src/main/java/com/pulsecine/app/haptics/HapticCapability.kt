@@ -42,13 +42,21 @@ data class HapticCapability(
     val tier: HapticTier
 ) {
     companion object {
-        fun getVibrator(context: Context): Vibrator {
-            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val manager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
-                manager.defaultVibrator
-            } else {
-                @Suppress("DEPRECATION")
-                context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+        fun getVibrator(context: Context): Vibrator? {
+            return try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val manager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                    manager?.defaultVibrator
+                        ?: run {
+                            @Suppress("DEPRECATION")
+                            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                        }
+                } else {
+                    @Suppress("DEPRECATION")
+                    context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                }
+            } catch (_: Throwable) {
+                null
             }
         }
 
@@ -58,8 +66,12 @@ data class HapticCapability(
             val api = Build.VERSION.SDK_INT
             val androidLabel = "Android ${Build.VERSION.RELEASE} (API $api)"
 
-            val hasVib = vibrator.hasVibrator()
-            if (!hasVib) {
+            val hasVib = try {
+                vibrator?.hasVibrator() == true
+            } catch (_: Throwable) {
+                false
+            }
+            if (vibrator == null || !hasVib) {
                 return HapticCapability(
                     deviceModel = model,
                     androidVersionLabel = androidLabel,
@@ -74,7 +86,11 @@ data class HapticCapability(
                 )
             }
 
-            val hasAmp = vibrator.hasAmplitudeControl()
+            val hasAmp = try {
+                vibrator.hasAmplitudeControl()
+            } catch (_: Throwable) {
+                false
+            }
 
             // Query primitives safely (Composition fails completely if even one primitive is unsupported)
             val candidatePrimitives = mutableListOf<Int>()
