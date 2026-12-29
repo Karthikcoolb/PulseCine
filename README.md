@@ -10,9 +10,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Karthikcoolb/PulseCine/releases/download/v1.0.1/PulseCine-v1.0.1.apk"><strong>⬇ Download PulseCine v1.0.1 APK</strong></a>
+  <a href="https://github.com/Karthikcoolb/PulseCine/releases/download/v1.1.0/PulseCine-v1.1.0.apk"><strong>⬇ Download PulseCine v1.1.0 APK</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/Karthikcoolb/PulseCine/releases/tag/v1.0.1">Release Notes</a>
+  <a href="https://github.com/Karthikcoolb/PulseCine/releases/tag/v1.1.0">Release Notes</a>
 </p>
 
 ---

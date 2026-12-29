@@ -30,30 +30,32 @@ jobs:
         run: ./gradlew assembleRelease --no-daemon
 
       - name: Rename release APK
-        run: cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/PulseCine-v1.0.1.apk
+        run: cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/PulseCine-v1.1.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: PulseCine-release-apk
-          path: app/build/outputs/apk/release/PulseCine-v1.0.1.apk
+          path: app/build/outputs/apk/release/PulseCine-v1.1.0.apk
 
-      - name: Publish GitHub Release v1.0.1
+      - name: Publish GitHub Release v1.1.0
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v1.0.1 >/dev/null 2>&1; then
-            gh release upload v1.0.1 app/build/outputs/apk/release/PulseCine-v1.0.1.apk --clobber
+          if gh release view v1.1.0 >/dev/null 2>&1; then
+            gh release upload v1.1.0 app/build/outputs/apk/release/PulseCine-v1.1.0.apk --clobber
           else
-            gh release create v1.0.1 app/build/outputs/apk/release/PulseCine-v1.0.1.apk \
-              --title "PulseCine v1.0.1 — Launch Crash Fix" \
-              --notes "## PulseCine v1.0.1
+            gh release create v1.1.0 app/build/outputs/apk/release/PulseCine-v1.1.0.apk \
+              --title "PulseCine v1.1.0 — Modern Video Player UI" \
+              --notes "## PulseCine v1.1.0
 
-          Fixes the instant crash on launch present in v1.0.0.
+          Complete UI redesign modeled after modern mobile video players (MX Player / VLC style).
 
-          ### What was fixed
-          - Fixed \`IllegalArgumentException\` in Jetpack Compose \`painterResource(R.mipmap.ic_launcher)\` (on Android 8+, \`ic_launcher\` is an \`AdaptiveIconDrawable\`, which Compose cannot render directly). Switched Home header logo to a dedicated raster PNG (\`R.drawable.app_logo\`).
-          - Hardened \`VibratorManager\`, \`SensorManager\`, and vibrator capability probing against vendor ROM quirks.
-          - Updated \`VideoPlayerScreen\` telemetry frame updates to post safely on the main thread."
+          ### What's New
+          - **Modern Media-First Home Screen** with **Videos**, **Folders**, and **Stream** tabs, real device video thumbnails, duration badges, resolution tags, search, and **List / Grid** toggle.
+          - **Continue Watching** card with resume position saved automatically.
+          - **Haptics settings tucked cleanly away** in a modal bottom sheet (Settings gear icon on Home, Tune icon inside Player).
+          - **Upgraded Video Player**: custom auto-hiding controls, **left-swipe Brightness** & **right-swipe Volume** gestures, **double-tap ±10s seek**, playback speed selector (\`0.5×–2.0×\`), aspect mode toggle (\`FIT / ZOOM / FILL\`), and compact toggleable pulse meter.
+          - **Recent Streams** history and persistent haptic settings across app restarts."
           fi
