@@ -7,6 +7,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -26,8 +29,41 @@ jobs:
       - name: Build release APK
         run: ./gradlew assembleRelease --no-daemon
 
+      - name: Rename release APK
+        run: cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/PulseCine-v1.0.0.apk
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: PulseCine-release-apk
-          path: app/build/outputs/apk/release/app-release.apk
+          path: app/build/outputs/apk/release/PulseCine-v1.0.0.apk
+
+      - name: Publish GitHub Release v1.0.0
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view v1.0.0 >/dev/null 2>&1; then
+            gh release upload v1.0.0 app/build/outputs/apk/release/PulseCine-v1.0.0.apk --clobber
+          else
+            gh release create v1.0.0 app/build/outputs/apk/release/PulseCine-v1.0.0.apk \
+              --title "PulseCine v1.0.0 — Android 16 Haptic Video Player" \
+              --notes "## PulseCine v1.0.0
+
+          Native Android haptic video player inspired by Apple TV's F1 haptic trailer and tuned for X-axis linear motors on **Android 16 (API 36)** (including Poco F6).
+
+          ### Highlights
+          - Real-time **Media3 / ExoPlayer** \`TeeAudioProcessor\` PCM audio-to-haptics DSP
+          - **Dialogue Suppression** keeps talking scenes calm so crashes & engines hit harder
+          - **4 Haptic Modes**: F1 Racing, Cinema, Music, Subtle
+          - **Tiered Hardware Engine**: Android 16 PWLE Envelopes (\`BasicEnvelopeBuilder\`) + Composition Primitives + Amplitude Waveform fallback
+          - **Sidecar \`.ahap\` track playback** synced to video timestamps
+          - **Instant Haptic Demos** (F1 Rev, Explosion, Pit Stop, Heartbeat)
+          - **Bluetooth Delay Offset** (0–400 ms) + **Table-Mode Auto-Mute**
+          - Custom adaptive + monochrome launcher icon
+
+          ### Poco F6 / HyperOS Setup
+          1. Install \`PulseCine-v1.0.0.apk\`
+          2. Keep **Settings → Sound & vibration → Haptic feedback** ON and **Battery Saver** OFF
+          3. Tap **F1 Rev** on the home screen to test your motor, then pick any local video or stream URL."
+          fi
