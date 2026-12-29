@@ -9,6 +9,12 @@
   A native Android haptic video player inspired by Apple TV's F1 haptic trailer — tuned for modern X-axis linear motors and <strong>Android 16 (API 36)</strong> PWLE envelope haptics.
 </p>
 
+<p align="center">
+  <a href="https://github.com/Karthikcoolb/PulseCine/releases/download/v1.0.0/PulseCine-v1.0.0.apk"><strong>⬇ Download PulseCine v1.0.0 APK</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/Karthikcoolb/PulseCine/releases/tag/v1.0.0">Release Notes</a>
+</p>
+
 ---
 
 ## Features
