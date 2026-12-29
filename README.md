@@ -49,7 +49,7 @@
 
 ---
 
-## Poco F6 / HyperOS Tips
+## Device Haptics Tips
 
 1. Go to **Settings → Sound & vibration → Haptic feedback** and make sure it is turned **ON**.
 2. Turn **Battery Saver OFF** while watching for full X-axis motor intensity.

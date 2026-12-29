@@ -54,6 +54,6 @@ jobs:
 
           ### What was fixed
           - Fixed \`IllegalArgumentException\` in Jetpack Compose \`painterResource(R.mipmap.ic_launcher)\` (on Android 8+, \`ic_launcher\` is an \`AdaptiveIconDrawable\`, which Compose cannot render directly). Switched Home header logo to a dedicated raster PNG (\`R.drawable.app_logo\`).
-          - Hardened \`VibratorManager\`, \`SensorManager\`, and vibrator capability probing against vendor ROM quirks (HyperOS/Poco F6).
+          - Hardened \`VibratorManager\`, \`SensorManager\`, and vibrator capability probing against vendor ROM quirks.
           - Updated \`VideoPlayerScreen\` telemetry frame updates to post safely on the main thread."
           fi
