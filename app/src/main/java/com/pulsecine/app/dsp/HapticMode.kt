@@ -11,7 +11,7 @@ enum class HapticFeel(
     val maxBurstDurationMs: Long
 ) {
     PUNCHY_ONLY(
-        displayName = "Punchy Only",
+        displayName = "Punchy",
         subtitle = "Silent during calm scenes; fires only on real hits",
         allowContinuousRumble = false,
         absSilenceRms = 0.045f,

@@ -230,9 +230,9 @@ fun FullSettingsPage(
             HorizontalDivider(color = p.outline)
             AboutRow("Developed by", "Karthik")
             AboutRow("License", "MIT License")
-            AboutRow("Source Code", "github.com/Karthikcoolb/PulseCine") {
+            AboutRow("Source Code", "github.com/Karthikcoolb/Rumblex") {
                 try {
-                    uriHandler.openUri("https://github.com/Karthikcoolb/PulseCine")
+                    uriHandler.openUri("https://github.com/Karthikcoolb/Rumblex")
                 } catch (_: Throwable) {
                 }
             }

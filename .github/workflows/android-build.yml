@@ -51,7 +51,7 @@ jobs:
               --notes "## Rumblex v2.0.0
 
           ### Fixed
-          - **Haptics continuous buzz fixed:** switched to a 2nd-order 80 Hz Butterworth low-pass filter, hard silence floor, stricter dialogue suppression, and non-overlapping resting gaps between bursts. Default feel is now **Punchy Only** (switchable to Balanced or Immersive).
+          - **Haptics continuous buzz fixed:** switched to a 2nd-order 80 Hz Butterworth low-pass filter, hard silence floor, stricter dialogue suppression, and non-overlapping resting gaps between bursts. Default feel is now **Punchy** (switchable to Balanced or Immersive).
           - **System Back button fixed:** pressing the phone's Back button inside the player returns to the library instead of exiting the app (and also handles search/folder/tab navigation).
           - Replaced tall rectangular slider thumbs with clean circular thumbs.
 

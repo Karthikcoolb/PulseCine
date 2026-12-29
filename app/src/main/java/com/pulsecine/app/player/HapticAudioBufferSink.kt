@@ -56,7 +56,7 @@ class HapticAudioBufferSink(
                 // Keep DSP worker alive even on unusual codec streams
             }
         }
-    }, "PulseCine-AudioDSP").apply {
+    }, "Rumblex-AudioDSP").apply {
         isDaemon = true
         start()
     }
