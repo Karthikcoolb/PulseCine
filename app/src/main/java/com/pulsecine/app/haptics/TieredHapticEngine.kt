@@ -12,6 +12,7 @@ import android.os.HandlerThread
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
+import com.pulsecine.app.dsp.HapticFeel
 import com.pulsecine.app.dsp.HapticFrame
 import com.pulsecine.app.dsp.HapticSettings
 import kotlin.math.abs
@@ -19,8 +20,8 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * Tiered hardware haptic driver tailored for modern X-axis linear motors (e.g., Poco F6)
- * on Android 16 (PWLE BasicEnvelopeBuilder) with safe fallbacks down to Android 8.0.
+ * Tiered hardware haptic driver with strict non-overlapping burst scheduling so the actuator
+ * rests cleanly between hits instead of droning continuously.
  */
 class TieredHapticEngine(context: Context) : SensorEventListener {
 
@@ -32,7 +33,7 @@ class TieredHapticEngine(context: Context) : SensorEventListener {
         appContext.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
     private val accelerometer: Sensor? = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
 
-    private val workerThread = HandlerThread("PulseCine-Haptics").apply { start() }
+    private val workerThread = HandlerThread("Rumblex-Haptics").apply { start() }
     private val handler = Handler(workerThread.looper)
 
     @Volatile
@@ -88,14 +89,11 @@ class TieredHapticEngine(context: Context) : SensorEventListener {
         val delta = abs(mag - prevAccelMag)
         prevAccelMag = mag
 
-        // Detect phone resting face-up/face-down on a flat desk with almost zero hand micro-motion
         val flat = abs(x) < 1.3f && abs(y) < 1.3f && abs(z) > 8.6f && delta < 0.16f
         val now = System.currentTimeMillis()
         if (flat) {
             if (flatSinceMs == 0L) flatSinceMs = now
-            if (now - flatSinceMs > 1800L) {
-                isFlatAndStill = true
-            }
+            if (now - flatSinceMs > 1800L) isFlatAndStill = true
         } else {
             flatSinceMs = 0L
             isFlatAndStill = false
@@ -104,9 +102,12 @@ class TieredHapticEngine(context: Context) : SensorEventListener {
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
-    fun submitFrame(frame: HapticFrame, settings: HapticSettings, onEffectiveFrame: ((HapticFrame) -> Unit)? = null) {
-        if (!capability.hasVibrator) return
-        if (!settings.enabled) return
+    fun submitFrame(
+        frame: HapticFrame,
+        settings: HapticSettings,
+        onEffectiveFrame: ((HapticFrame) -> Unit)? = null
+    ) {
+        if (!capability.hasVibrator || !settings.enabled) return
 
         val mutedByTable = settings.tableAutoMute && isFlatAndStill
         val effectiveFrame = if (mutedByTable) {
@@ -117,13 +118,15 @@ class TieredHapticEngine(context: Context) : SensorEventListener {
         onEffectiveFrame?.invoke(effectiveFrame)
 
         if (mutedByTable) return
-        if (effectiveFrame.intensity < 0.04f && effectiveFrame.impactStrength < 0.12f) return
+        // Respect strict resting gate: silence frames do nothing at all
+        val minTrigger = if (settings.feel == HapticFeel.PUNCHY_ONLY) 0.18f else 0.10f
+        if (effectiveFrame.intensity < minTrigger && effectiveFrame.impactStrength < 0.24f) return
 
         val delay = settings.bluetoothDelayMs.toLong().coerceIn(0L, 450L)
         if (delay > 0L) {
-            handler.postDelayed({ dispatchFrame(effectiveFrame) }, delay)
+            handler.postDelayed({ dispatchFrame(effectiveFrame, settings.feel) }, delay)
         } else {
-            handler.post { dispatchFrame(effectiveFrame) }
+            handler.post { dispatchFrame(effectiveFrame, settings.feel) }
         }
     }
 
@@ -138,36 +141,38 @@ class TieredHapticEngine(context: Context) : SensorEventListener {
         if (settings.tableAutoMute && isFlatAndStill) return
 
         val scaled = (intensity * settings.intensity).coerceIn(0f, 1f)
-        if (scaled < 0.03f) return
+        if (scaled < 0.05f) return
 
         val delay = settings.bluetoothDelayMs.toLong().coerceIn(0L, 450L)
         handler.postDelayed({
             if (isTransient) {
                 triggerImpact(scaled, sharpness)
             } else {
-                triggerEnvelopeSegment(scaled, sharpness, durationMs.coerceIn(30L, 900L))
+                triggerEnvelopeSegment(scaled, sharpness, durationMs.coerceIn(28L, 900L))
             }
         }, delay)
     }
 
-    private fun dispatchFrame(frame: HapticFrame) {
+    private fun dispatchFrame(frame: HapticFrame, feel: HapticFeel) {
         val now = System.currentTimeMillis()
-        // Rate-limit Binder IPC so motor feels fluid without choking Android's vibrator service
-        if (frame.impactStrength > 0.25f) {
-            if (now - lastFrameSentMs < 35L) return
+        // Enforce non-overlapping dead time between bursts so motor actually stops & punches
+        val minGap = feel.minGapBetweenBurstsMs
+        if (now - lastFrameSentMs < minGap) return
+
+        if (frame.impactStrength >= 0.24f) {
             lastFrameSentMs = now
             triggerImpact(frame.impactStrength, frame.sharpness)
             return
         }
 
-        if (now - lastFrameSentMs < 38L) return
+        if (feel == HapticFeel.PUNCHY_ONLY && frame.intensity < 0.28f) return
         lastFrameSentMs = now
-        triggerEnvelopeSegment(frame.intensity, frame.sharpness, 46L)
+        val dur = feel.maxBurstDurationMs.coerceIn(22L, 52L)
+        triggerEnvelopeSegment(frame.intensity, frame.sharpness, dur)
     }
 
     private fun triggerImpact(strength: Float, sharpness: Float) {
-        val clamped = strength.coerceIn(0.08f, 1f)
-        // Prefer crisp X-axis primitives on Tier 1/2
+        val clamped = strength.coerceIn(0.10f, 1f)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && capability.supportsPrimitives) {
             val primitiveId = pickBestPrimitive(sharpness)
             if (primitiveId != null) {
@@ -178,21 +183,19 @@ class TieredHapticEngine(context: Context) : SensorEventListener {
                     vibrate(effect)
                     return
                 } catch (_: Throwable) {
-                    // Fall through to envelope / waveform
                 }
             }
         }
-        triggerEnvelopeSegment(clamped, sharpness.coerceAtLeast(0.6f), 36L)
+        triggerEnvelopeSegment(clamped, sharpness.coerceAtLeast(0.65f), 28L)
     }
 
     private fun triggerEnvelopeSegment(intensity: Float, sharpness: Float, durationMs: Long) {
         val amp = intensity.coerceIn(0f, 1f)
-        if (amp < 0.03f) return
+        if (amp < 0.08f) return
 
-        // Tier 1: Android 16 (API 36) BasicEnvelopeBuilder PWLE
         if (Build.VERSION.SDK_INT >= 36 && capability.supportsEnvelopeEffects && !envelopeRuntimeDisabled) {
             try {
-                val minStep = capability.minEnvelopePointDurationMs.coerceAtLeast(12L)
+                val minStep = capability.minEnvelopePointDurationMs.coerceAtLeast(10L)
                 val attackMs = maxOf(minStep, (durationMs * 0.35f).toLong())
                 val releaseMs = maxOf(minStep, durationMs - attackMs)
                 val effect = VibrationEffect.BasicEnvelopeBuilder()
@@ -203,18 +206,17 @@ class TieredHapticEngine(context: Context) : SensorEventListener {
                 vibrate(effect)
                 return
             } catch (_: Throwable) {
-                // Disable PWLE if vendor ROM throws unexpected exception & fall back cleanly
                 envelopeRuntimeDisabled = true
             }
         }
 
-        // Tier 2 / 3: Amplitude-modulated waveform (ramps smoothly to 0 to reduce audible buzz)
         if (capability.hasAmplitudeControl) {
-            val aPeak = (amp * 255f).roundToInt().coerceIn(22, 255)
-            val aTail = (aPeak * 0.38f).roundToInt().coerceIn(10, 255)
-            val attack = (durationMs * 0.45f).toLong().coerceAtLeast(12L)
-            val decay = (durationMs * 0.35f).toLong().coerceAtLeast(10L)
-            val tail = 10L
+            // Do not inflate low amplitudes; keep soft hits truly subtle
+            val aPeak = (amp * 255f).roundToInt().coerceIn(8, 255)
+            val aTail = (aPeak * 0.28f).roundToInt().coerceIn(0, 255)
+            val attack = (durationMs * 0.45f).toLong().coerceAtLeast(10L)
+            val decay = (durationMs * 0.35f).toLong().coerceAtLeast(8L)
+            val tail = 8L
             val effect = VibrationEffect.createWaveform(
                 longArrayOf(attack, decay, tail),
                 intArrayOf(aPeak, aTail, 0),
@@ -222,8 +224,7 @@ class TieredHapticEngine(context: Context) : SensorEventListener {
             )
             vibrate(effect)
         } else {
-            // Tier 4: Simple on/off pulse for ERM motors
-            val onMs = (durationMs * amp).toLong().coerceIn(15L, 55L)
+            val onMs = (durationMs * amp).toLong().coerceIn(12L, 40L)
             vibrate(VibrationEffect.createOneShot(onMs, VibrationEffect.DEFAULT_AMPLITUDE))
         }
     }
@@ -250,17 +251,12 @@ class TieredHapticEngine(context: Context) : SensorEventListener {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val attrs = mediaVibrationAttributes
-                if (attrs != null) {
-                    vib.vibrate(effect, attrs)
-                } else {
-                    vib.vibrate(effect)
-                }
+                if (attrs != null) vib.vibrate(effect, attrs) else vib.vibrate(effect)
             } else {
                 @Suppress("DEPRECATION")
                 vib.vibrate(effect, legacyAudioAttributes)
             }
         } catch (_: Throwable) {
-            // Never crash playback due to vendor haptic service glitches
         }
     }
 
@@ -278,7 +274,7 @@ class TieredHapticEngine(context: Context) : SensorEventListener {
         workerThread.quitSafely()
     }
 
-    // ---- Instant Demo Showcase (so user can feel Poco F6's motor in 1 tap!) ----
+    // ---- Test Motor Demos ----
 
     fun playDemoF1Rev() {
         if (!capability.hasVibrator) return
@@ -289,9 +285,9 @@ class TieredHapticEngine(context: Context) : SensorEventListener {
                         .setInitialSharpness(0.18f)
                         .addControlPoint(0.45f, 0.30f, 220L)
                         .addControlPoint(0.75f, 0.58f, 280L)
-                        .addControlPoint(0.32f, 0.36f, 60L)  // Gear shift dip!
+                        .addControlPoint(0.30f, 0.36f, 60L)
                         .addControlPoint(0.95f, 0.85f, 340L)
-                        .addControlPoint(0.45f, 0.52f, 60L)  // Second upshift!
+                        .addControlPoint(0.40f, 0.52f, 60L)
                         .addControlPoint(1.0f, 0.98f, 360L)
                         .addControlPoint(0.0f, 0.25f, 240L)
                         .build()
@@ -301,9 +297,10 @@ class TieredHapticEngine(context: Context) : SensorEventListener {
                     envelopeRuntimeDisabled = true
                 }
             }
-            val timings = longArrayOf(120, 120, 120, 50, 140, 140, 50, 160, 160, 140, 120)
-            val amps = intArrayOf(90, 140, 190, 40, 175, 225, 55, 220, 255, 130, 0)
-            playSafeWaveform(timings, amps)
+            playSafeWaveform(
+                longArrayOf(120, 120, 120, 50, 140, 140, 50, 160, 160, 140, 120),
+                intArrayOf(90, 140, 190, 40, 175, 225, 55, 220, 255, 130, 0)
+            )
         }
     }
 
@@ -316,8 +313,8 @@ class TieredHapticEngine(context: Context) : SensorEventListener {
                         .setInitialSharpness(0.95f)
                         .addControlPoint(1.0f, 0.90f, 45L)
                         .addControlPoint(0.88f, 0.30f, 140L)
-                        .addControlPoint(0.60f, 0.18f, 260L)
-                        .addControlPoint(0.28f, 0.12f, 280L)
+                        .addControlPoint(0.55f, 0.18f, 260L)
+                        .addControlPoint(0.24f, 0.12f, 280L)
                         .addControlPoint(0.0f, 0.08f, 260L)
                         .build()
                     vibrate(effect)
@@ -326,9 +323,10 @@ class TieredHapticEngine(context: Context) : SensorEventListener {
                     envelopeRuntimeDisabled = true
                 }
             }
-            val timings = longArrayOf(50, 80, 120, 140, 180, 220)
-            val amps = intArrayOf(255, 215, 165, 110, 58, 0)
-            playSafeWaveform(timings, amps)
+            playSafeWaveform(
+                longArrayOf(50, 80, 120, 140, 180, 220),
+                intArrayOf(255, 210, 155, 100, 45, 0)
+            )
         }
     }
 
@@ -353,9 +351,10 @@ class TieredHapticEngine(context: Context) : SensorEventListener {
                     }
                 }
             }
-            val timings = longArrayOf(40, 45, 40, 45, 40, 45, 40, 45, 80)
-            val amps = intArrayOf(230, 0, 245, 0, 255, 0, 235, 0, 255)
-            playSafeWaveform(timings, amps)
+            playSafeWaveform(
+                longArrayOf(40, 45, 40, 45, 40, 45, 40, 45, 80),
+                intArrayOf(230, 0, 245, 0, 255, 0, 235, 0, 255)
+            )
         }
     }
 
@@ -384,9 +383,10 @@ class TieredHapticEngine(context: Context) : SensorEventListener {
                     envelopeRuntimeDisabled = true
                 }
             }
-            val timings = longArrayOf(65, 110, 80, 380, 65, 110, 80)
-            val amps = intArrayOf(185, 0, 255, 0, 195, 0, 255)
-            playSafeWaveform(timings, amps)
+            playSafeWaveform(
+                longArrayOf(65, 110, 80, 380, 65, 110, 80),
+                intArrayOf(185, 0, 255, 0, 195, 0, 255)
+            )
         }
     }
 

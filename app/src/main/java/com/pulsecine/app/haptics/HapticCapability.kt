@@ -1,6 +1,7 @@
 package com.pulsecine.app.haptics
 
 import android.content.Context
+import android.media.audiofx.HapticGenerator
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -9,15 +10,15 @@ import android.os.VibratorManager
 enum class HapticTier(val badge: String, val detail: String) {
     PWLE_ENVELOPE(
         badge = "Tier 1 · Android 16 PWLE",
-        detail = "Native intensity + sharpness envelopes (best quality)"
+        detail = "Native intensity + sharpness envelopes"
     ),
     PRIMITIVES_AND_WAVEFORM(
         badge = "Tier 2 · Primitives + Waveform",
-        detail = "Crisp X-axis taps + smooth amplitude rumbles"
+        detail = "Crisp X-axis taps + amplitude waveforms"
     ),
     AMPLITUDE_WAVEFORM(
         badge = "Tier 3 · Amplitude Waveform",
-        detail = "Variable-strength continuous rumble"
+        detail = "Variable-strength vibration motor"
     ),
     BASIC_PULSE(
         badge = "Tier 4 · Basic Pulse",
@@ -38,6 +39,7 @@ data class HapticCapability(
     val supportsPrimitives: Boolean,
     val supportedPrimitiveIds: Set<Int>,
     val supportsEnvelopeEffects: Boolean,
+    val supportsHardwareHapticGenerator: Boolean,
     val minEnvelopePointDurationMs: Long,
     val tier: HapticTier
 ) {
@@ -71,6 +73,16 @@ data class HapticCapability(
             } catch (_: Throwable) {
                 false
             }
+            val hwGenSupported = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                try {
+                    HapticGenerator.isAvailable()
+                } catch (_: Throwable) {
+                    false
+                }
+            } else {
+                false
+            }
+
             if (vibrator == null || !hasVib) {
                 return HapticCapability(
                     deviceModel = model,
@@ -81,6 +93,7 @@ data class HapticCapability(
                     supportsPrimitives = false,
                     supportedPrimitiveIds = emptySet(),
                     supportsEnvelopeEffects = false,
+                    supportsHardwareHapticGenerator = hwGenSupported,
                     minEnvelopePointDurationMs = 20L,
                     tier = HapticTier.NONE
                 )
@@ -92,7 +105,6 @@ data class HapticCapability(
                 false
             }
 
-            // Query primitives safely (Composition fails completely if even one primitive is unsupported)
             val candidatePrimitives = mutableListOf<Int>()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 candidatePrimitives += listOf(
@@ -120,11 +132,9 @@ data class HapticCapability(
                         }
                     }
                 } catch (_: Throwable) {
-                    // Vendor driver quirk fallback
                 }
             }
 
-            // Detect Android 16+ (API 36) PWLE BasicEnvelope support safely
             var envSupported = false
             var minEnvMs = 20L
             if (Build.VERSION.SDK_INT >= 36) {
@@ -155,6 +165,7 @@ data class HapticCapability(
                 supportsPrimitives = supportedIds.isNotEmpty(),
                 supportedPrimitiveIds = supportedIds,
                 supportsEnvelopeEffects = envSupported,
+                supportsHardwareHapticGenerator = hwGenSupported,
                 minEnvelopePointDurationMs = minEnvMs,
                 tier = tier
             )

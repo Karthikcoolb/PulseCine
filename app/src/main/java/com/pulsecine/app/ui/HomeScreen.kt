@@ -2,6 +2,7 @@ package com.pulsecine.app.ui
 
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -81,6 +82,7 @@ import com.pulsecine.app.R
 import com.pulsecine.app.data.RecentPlayback
 import com.pulsecine.app.data.VideoFolder
 import com.pulsecine.app.data.VideoItem
+import com.pulsecine.app.data.VideoPreferences
 import com.pulsecine.app.data.VideoRepository
 import com.pulsecine.app.data.formatDuration
 import com.pulsecine.app.data.formatFileSize
@@ -88,10 +90,11 @@ import com.pulsecine.app.dsp.HapticSettings
 import com.pulsecine.app.haptics.HapticCapability
 import com.pulsecine.app.haptics.SidecarAhapTrack
 
-private enum class PlayerTab(val label: String) {
+private enum class HomeTab(val label: String) {
     VIDEOS("Videos"),
     FOLDERS("Folders"),
-    STREAM("Stream")
+    STREAM("Stream"),
+    SETTINGS("Settings")
 }
 
 @Composable
@@ -102,9 +105,10 @@ fun HomeScreen(
     isGridView: Boolean,
     recentPlayback: RecentPlayback?,
     recentStreams: List<String>,
+    themeId: AppThemeId,
     capability: HapticCapability,
     settings: HapticSettings,
-    showPulseBar: Boolean,
+    videoPrefs: VideoPreferences,
     loadedAhap: SidecarAhapTrack?,
     ahapError: String?,
     onRequestPermission: () -> Unit,
@@ -113,8 +117,9 @@ fun HomeScreen(
     onPickFile: () -> Unit,
     onOpenStreamUrl: (String) -> Unit,
     onRemoveStreamUrl: (String) -> Unit,
+    onThemeChange: (AppThemeId) -> Unit,
     onSettingsChange: (HapticSettings) -> Unit,
-    onShowPulseBarChange: (Boolean) -> Unit,
+    onVideoPrefsChange: (VideoPreferences) -> Unit,
     onPickAhap: () -> Unit,
     onClearAhap: () -> Unit,
     onDemoF1: () -> Unit,
@@ -122,14 +127,26 @@ fun HomeScreen(
     onDemoPitStop: () -> Unit,
     onDemoHeartbeat: () -> Unit
 ) {
-    var activeTab by remember { mutableStateOf(PlayerTab.VIDEOS) }
+    val p = RumblexThemeTokens.palette
+    var activeTab by remember { mutableStateOf(HomeTab.VIDEOS) }
     var selectedFolder by remember { mutableStateOf<String?>(null) }
     var searchExpanded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
-    var showSettingsSheet by remember { mutableStateOf(false) }
+
+    // Proper system Back button handling inside Home
+    BackHandler(enabled = searchExpanded || selectedFolder != null || activeTab != HomeTab.VIDEOS) {
+        when {
+            searchExpanded -> {
+                searchExpanded = false
+                searchQuery = ""
+            }
+            activeTab == HomeTab.FOLDERS && selectedFolder != null -> selectedFolder = null
+            activeTab != HomeTab.VIDEOS -> activeTab = HomeTab.VIDEOS
+        }
+    }
 
     val filteredVideos = remember(videos, searchQuery, selectedFolder, activeTab) {
-        val base = if (activeTab == PlayerTab.FOLDERS && selectedFolder != null) {
+        val base = if (activeTab == HomeTab.FOLDERS && selectedFolder != null) {
             videos.filter { it.folderName == selectedFolder }
         } else {
             videos
@@ -139,58 +156,64 @@ fun HomeScreen(
     }
 
     Scaffold(
-        containerColor = PulseColors.Background,
+        containerColor = p.background,
         topBar = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(PulseColors.Surface)
+                    .background(p.surface)
                     .statusBarsPadding()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp)
+                        .height(54.dp)
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (activeTab == PlayerTab.FOLDERS && selectedFolder != null) {
+                    if (activeTab == HomeTab.FOLDERS && selectedFolder != null) {
                         IconButton(onClick = { selectedFolder = null }) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Back to folders",
-                                tint = PulseColors.TextPrimary
-                            )
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = p.textPrimary)
                         }
                         Text(
                             text = selectedFolder ?: "Folders",
-                            fontSize = 19.sp,
+                            fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
-                            color = PulseColors.TextPrimary,
+                            color = p.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
+                    } else if (activeTab == HomeTab.SETTINGS) {
+                        Text(
+                            text = "Settings",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = p.textPrimary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 4.dp)
+                        )
                     } else {
                         Image(
                             painter = painterResource(id = R.drawable.app_logo),
-                            contentDescription = "PulseCine",
+                            contentDescription = "Rumblex",
                             modifier = Modifier
-                                .size(32.dp)
-                                .clip(RoundedCornerShape(9.dp))
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(8.dp))
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "PulseCine",
-                            fontSize = 20.sp,
+                            text = "Rumblex",
+                            fontSize = 19.sp,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = (-0.4).sp,
-                            color = PulseColors.TextPrimary,
+                            color = p.textPrimary,
                             modifier = Modifier.weight(1f)
                         )
                     }
 
-                    if (activeTab != PlayerTab.STREAM) {
+                    if (activeTab == HomeTab.VIDEOS || activeTab == HomeTab.FOLDERS) {
                         IconButton(onClick = {
                             searchExpanded = !searchExpanded
                             if (!searchExpanded) searchQuery = ""
@@ -198,55 +221,34 @@ fun HomeScreen(
                             Icon(
                                 imageVector = if (searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
                                 contentDescription = "Search",
-                                tint = PulseColors.TextPrimary
+                                tint = p.textPrimary
                             )
                         }
                         IconButton(onClick = { onToggleGridView(!isGridView) }) {
                             Icon(
                                 imageVector = if (isGridView) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
                                 contentDescription = "Switch view",
-                                tint = PulseColors.TextPrimary
-                            )
-                        }
-                    }
-
-                    // Settings gear (houses all haptics controls cleanly off the home screen)
-                    Box {
-                        IconButton(onClick = { showSettingsSheet = true }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Settings,
-                                contentDescription = "Haptics Settings",
-                                tint = PulseColors.TextPrimary
-                            )
-                        }
-                        if (settings.enabled) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(top = 11.dp, end = 11.dp)
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(PulseColors.Primary)
+                                tint = p.textPrimary
                             )
                         }
                     }
                 }
 
-                AnimatedVisibility(visible = searchExpanded && activeTab != PlayerTab.STREAM) {
+                AnimatedVisibility(visible = searchExpanded && (activeTab == HomeTab.VIDEOS || activeTab == HomeTab.FOLDERS)) {
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         singleLine = true,
-                        placeholder = { Text("Search videos…", color = PulseColors.TextSecondary, fontSize = 14.sp) },
-                        leadingIcon = {
-                            Icon(Icons.Rounded.Search, contentDescription = null, tint = PulseColors.TextSecondary)
-                        },
-                        shape = RoundedCornerShape(12.dp),
+                        placeholder = { Text("Search videos", color = p.textSecondary, fontSize = 14.sp) },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = p.textSecondary) },
+                        shape = RoundedCornerShape(10.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = PulseColors.Primary,
-                            unfocusedBorderColor = PulseColors.Outline,
-                            focusedContainerColor = PulseColors.SurfaceElevated,
-                            unfocusedContainerColor = PulseColors.SurfaceElevated
+                            focusedBorderColor = p.primary,
+                            unfocusedBorderColor = p.outline,
+                            focusedContainerColor = p.surfaceElevated,
+                            unfocusedContainerColor = p.surfaceElevated,
+                            focusedTextColor = p.textPrimary,
+                            unfocusedTextColor = p.textPrimary
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -256,46 +258,51 @@ fun HomeScreen(
             }
         },
         bottomBar = {
-            NavigationBar(
-                containerColor = PulseColors.Surface,
-                tonalElevation = 0.dp
-            ) {
+            NavigationBar(containerColor = p.surface, tonalElevation = 0.dp) {
+                val itemColors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = p.primary,
+                    selectedTextColor = p.primary,
+                    unselectedIconColor = p.textSecondary,
+                    unselectedTextColor = p.textSecondary,
+                    indicatorColor = p.primary.copy(alpha = 0.14f)
+                )
                 NavigationBarItem(
-                    selected = activeTab == PlayerTab.VIDEOS,
-                    onClick = {
-                        activeTab = PlayerTab.VIDEOS
-                        selectedFolder = null
-                    },
+                    selected = activeTab == HomeTab.VIDEOS,
+                    onClick = { activeTab = HomeTab.VIDEOS; selectedFolder = null },
                     icon = { Icon(Icons.Rounded.VideoLibrary, contentDescription = "Videos") },
                     label = { Text("Videos", fontSize = 11.sp) },
-                    colors = navItemColors()
+                    colors = itemColors
                 )
                 NavigationBarItem(
-                    selected = activeTab == PlayerTab.FOLDERS,
-                    onClick = { activeTab = PlayerTab.FOLDERS },
+                    selected = activeTab == HomeTab.FOLDERS,
+                    onClick = { activeTab = HomeTab.FOLDERS },
                     icon = { Icon(Icons.Rounded.Folder, contentDescription = "Folders") },
                     label = { Text("Folders", fontSize = 11.sp) },
-                    colors = navItemColors()
+                    colors = itemColors
                 )
                 NavigationBarItem(
-                    selected = activeTab == PlayerTab.STREAM,
-                    onClick = {
-                        activeTab = PlayerTab.STREAM
-                        searchExpanded = false
-                    },
+                    selected = activeTab == HomeTab.STREAM,
+                    onClick = { activeTab = HomeTab.STREAM; searchExpanded = false },
                     icon = { Icon(Icons.Rounded.Wifi, contentDescription = "Stream") },
                     label = { Text("Stream", fontSize = 11.sp) },
-                    colors = navItemColors()
+                    colors = itemColors
+                )
+                NavigationBarItem(
+                    selected = activeTab == HomeTab.SETTINGS,
+                    onClick = { activeTab = HomeTab.SETTINGS; searchExpanded = false },
+                    icon = { Icon(Icons.Rounded.Settings, contentDescription = "Settings") },
+                    label = { Text("Settings", fontSize = 11.sp) },
+                    colors = itemColors
                 )
             }
         },
         floatingActionButton = {
-            if (activeTab != PlayerTab.STREAM) {
+            if (activeTab == HomeTab.VIDEOS || activeTab == HomeTab.FOLDERS) {
                 FloatingActionButton(
                     onClick = onPickFile,
-                    containerColor = PulseColors.Primary,
+                    containerColor = p.primary,
                     contentColor = Color.White,
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(14.dp)
                 ) {
                     Icon(Icons.Rounded.FolderOpen, contentDescription = "Open file")
                 }
@@ -308,82 +315,62 @@ fun HomeScreen(
                 .padding(innerPadding)
         ) {
             when (activeTab) {
-                PlayerTab.VIDEOS -> {
+                HomeTab.VIDEOS -> VideosFeed(
+                    videos = filteredVideos,
+                    hasMediaPermission = hasMediaPermission,
+                    isGridView = isGridView,
+                    recentPlayback = if (searchQuery.isBlank()) recentPlayback else null,
+                    onRequestPermission = onRequestPermission,
+                    onPickFile = onPickFile,
+                    onPlayVideo = onPlayVideo
+                )
+                HomeTab.FOLDERS -> if (selectedFolder != null) {
                     VideosFeed(
                         videos = filteredVideos,
                         hasMediaPermission = hasMediaPermission,
                         isGridView = isGridView,
-                        recentPlayback = if (searchQuery.isBlank()) recentPlayback else null,
+                        recentPlayback = null,
                         onRequestPermission = onRequestPermission,
                         onPickFile = onPickFile,
                         onPlayVideo = onPlayVideo
                     )
-                }
-
-                PlayerTab.FOLDERS -> {
-                    if (selectedFolder != null) {
-                        VideosFeed(
-                            videos = filteredVideos,
-                            hasMediaPermission = hasMediaPermission,
-                            isGridView = isGridView,
-                            recentPlayback = null,
-                            onRequestPermission = onRequestPermission,
-                            onPickFile = onPickFile,
-                            onPlayVideo = onPlayVideo
-                        )
-                    } else {
-                        FoldersView(
-                            folders = folders.filter {
-                                searchQuery.isBlank() || it.name.contains(searchQuery, ignoreCase = true)
-                            },
-                            hasMediaPermission = hasMediaPermission,
-                            onRequestPermission = onRequestPermission,
-                            onPickFile = onPickFile,
-                            onSelectFolder = { selectedFolder = it.name }
-                        )
-                    }
-                }
-
-                PlayerTab.STREAM -> {
-                    StreamTab(
-                        recentStreams = recentStreams,
-                        onOpenUrl = onOpenStreamUrl,
-                        onRemoveUrl = onRemoveStreamUrl
+                } else {
+                    FoldersView(
+                        folders = folders.filter {
+                            searchQuery.isBlank() || it.name.contains(searchQuery, ignoreCase = true)
+                        },
+                        hasMediaPermission = hasMediaPermission,
+                        onRequestPermission = onRequestPermission,
+                        onPickFile = onPickFile,
+                        onSelectFolder = { selectedFolder = it.name }
                     )
                 }
+                HomeTab.STREAM -> StreamTab(
+                    recentStreams = recentStreams,
+                    onOpenUrl = onOpenStreamUrl,
+                    onRemoveUrl = onRemoveStreamUrl
+                )
+                HomeTab.SETTINGS -> FullSettingsPage(
+                    themeId = themeId,
+                    capability = capability,
+                    settings = settings,
+                    videoPrefs = videoPrefs,
+                    loadedAhap = loadedAhap,
+                    ahapError = ahapError,
+                    onThemeChange = onThemeChange,
+                    onSettingsChange = onSettingsChange,
+                    onVideoPrefsChange = onVideoPrefsChange,
+                    onPickAhap = onPickAhap,
+                    onClearAhap = onClearAhap,
+                    onDemoF1 = onDemoF1,
+                    onDemoExplosion = onDemoExplosion,
+                    onDemoPitStop = onDemoPitStop,
+                    onDemoHeartbeat = onDemoHeartbeat
+                )
             }
         }
     }
-
-    if (showSettingsSheet) {
-        HapticsSettingsSheet(
-            capability = capability,
-            settings = settings,
-            showPulseBar = showPulseBar,
-            loadedAhap = loadedAhap,
-            ahapError = ahapError,
-            includeDemosAndHardware = true,
-            onSettingsChange = onSettingsChange,
-            onShowPulseBarChange = onShowPulseBarChange,
-            onPickAhap = onPickAhap,
-            onClearAhap = onClearAhap,
-            onDemoF1 = onDemoF1,
-            onDemoExplosion = onDemoExplosion,
-            onDemoPitStop = onDemoPitStop,
-            onDemoHeartbeat = onDemoHeartbeat,
-            onDismiss = { showSettingsSheet = false }
-        )
-    }
 }
-
-@Composable
-private fun navItemColors() = NavigationBarItemDefaults.colors(
-    selectedIconColor = PulseColors.Primary,
-    selectedTextColor = PulseColors.Primary,
-    unselectedIconColor = PulseColors.TextSecondary,
-    unselectedTextColor = PulseColors.TextSecondary,
-    indicatorColor = PulseColors.Primary.copy(alpha = 0.14f)
-)
 
 @Composable
 private fun VideosFeed(
@@ -395,6 +382,7 @@ private fun VideosFeed(
     onPickFile: () -> Unit,
     onPlayVideo: (Uri, String) -> Unit
 ) {
+    val p = RumblexThemeTokens.palette
     if (!hasMediaPermission && videos.isEmpty()) {
         Column(
             modifier = Modifier
@@ -412,72 +400,53 @@ private fun VideosFeed(
             }
             Box(
                 modifier = Modifier
-                    .size(72.dp)
+                    .size(64.dp)
                     .clip(CircleShape)
-                    .background(PulseColors.SurfaceElevated),
+                    .background(p.surfaceElevated),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.VideoLibrary,
-                    contentDescription = null,
-                    tint = PulseColors.Primary,
-                    modifier = Modifier.size(34.dp)
-                )
+                Icon(Icons.Rounded.VideoLibrary, contentDescription = null, tint = p.primary, modifier = Modifier.size(30.dp))
             }
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = "Browse Your Videos",
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = PulseColors.TextPrimary
-            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Text("Video Library", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Grant media access to display your video library with thumbnails, or open any single file directly.",
+                text = "Allow media access to browse local videos, or open a single file.",
                 fontSize = 13.sp,
-                color = PulseColors.TextSecondary
+                color = p.textSecondary
             )
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(18.dp))
             Button(
                 onClick = onRequestPermission,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = PulseColors.Primary),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = p.primary),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(46.dp)
             ) {
-                Text("Allow Video Access", fontWeight = FontWeight.Bold)
+                Text("Allow Video Access", fontWeight = FontWeight.SemiBold)
             }
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             OutlinedButton(
                 onClick = onPickFile,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, PulseColors.Outline),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, p.outline),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(46.dp)
             ) {
-                Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = PulseColors.TextPrimary, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Open Single File", color = PulseColors.TextPrimary)
+                Text("Open File", color = p.textPrimary)
             }
         }
         return
     }
 
     if (videos.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            contentAlignment = Alignment.Center
-        ) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Rounded.VideoLibrary, contentDescription = null, tint = PulseColors.TextSecondary, modifier = Modifier.size(44.dp))
-                Spacer(modifier = Modifier.height(10.dp))
-                Text("No videos found", color = PulseColors.TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text("Tap the folder button below to pick a video.", color = PulseColors.TextSecondary, fontSize = 13.sp)
+                Icon(Icons.Rounded.VideoLibrary, contentDescription = null, tint = p.textSecondary, modifier = Modifier.size(40.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+                Text("No videos found", color = p.textPrimary, fontWeight = FontWeight.Medium)
             }
         }
         return
@@ -510,21 +479,20 @@ private fun VideosFeed(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (recentPlayback != null) {
-                item(key = "continue_watching") {
+                item(key = "continue") {
                     ContinueWatchingCard(
                         recent = recentPlayback,
                         onClick = { onPlayVideo(Uri.parse(recentPlayback.uriString), recentPlayback.title) }
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                 }
             }
-            item(key = "count_header") {
+            item(key = "count") {
                 Text(
                     text = "${videos.size} video${if (videos.size == 1) "" else "s"}",
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = PulseColors.TextSecondary,
-                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
+                    color = p.textSecondary,
+                    modifier = Modifier.padding(horizontal = 2.dp)
                 )
             }
             items(videos, key = { it.id }) { item ->
@@ -535,20 +503,14 @@ private fun VideosFeed(
 }
 
 @Composable
-private fun ContinueWatchingCard(
-    recent: RecentPlayback,
-    onClick: () -> Unit
-) {
-    val progress = if (recent.durationMs > 0L) {
-        (recent.positionMs.toFloat() / recent.durationMs.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
+private fun ContinueWatchingCard(recent: RecentPlayback, onClick: () -> Unit) {
+    val p = RumblexThemeTokens.palette
+    val progress = if (recent.durationMs > 0L) (recent.positionMs.toFloat() / recent.durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = PulseColors.Surface,
-        border = BorderStroke(1.dp, PulseColors.Outline),
+        shape = RoundedCornerShape(14.dp),
+        color = p.surface,
+        border = BorderStroke(1.dp, p.outline),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
@@ -561,53 +523,33 @@ private fun ContinueWatchingCard(
         ) {
             Box(
                 modifier = Modifier
-                    .width(104.dp)
+                    .width(96.dp)
                     .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(PulseColors.SurfaceElevated),
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(p.surfaceElevated),
                 contentAlignment = Alignment.Center
             ) {
-                VideoThumbnail(
-                    uri = Uri.parse(recent.uriString),
-                    modifier = Modifier.fillMaxSize()
-                )
+                VideoThumbnail(uri = Uri.parse(recent.uriString), modifier = Modifier.fillMaxSize())
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(28.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.62f)),
+                        .background(Color.Black.copy(alpha = 0.6f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                 }
             }
             Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = "CONTINUE WATCHING",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp,
-                    color = PulseColors.Primary
-                )
-                Text(
-                    text = recent.title,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = PulseColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("CONTINUE", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = p.primary)
+                Text(recent.title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (recent.durationMs > 0L) {
-                    Text(
-                        text = "${formatDuration(recent.positionMs)} / ${formatDuration(recent.durationMs)}",
-                        fontSize = 11.sp,
-                        color = PulseColors.TextSecondary
-                    )
+                    Text("${formatDuration(recent.positionMs)} / ${formatDuration(recent.durationMs)}", fontSize = 11.sp, color = p.textSecondary)
                     LinearProgressIndicator(
                         progress = { progress },
-                        color = PulseColors.Primary,
-                        trackColor = PulseColors.SurfaceElevated,
+                        color = p.primary,
+                        trackColor = p.surfaceElevated,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(3.dp)
@@ -620,123 +562,78 @@ private fun ContinueWatchingCard(
 }
 
 @Composable
-private fun VideoListRow(
-    item: VideoItem,
-    onClick: () -> Unit
-) {
+private fun VideoListRow(item: VideoItem, onClick: () -> Unit) {
+    val p = RumblexThemeTokens.palette
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 4.dp, horizontal = 2.dp),
+            .padding(vertical = 3.dp, horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .width(128.dp)
+                .width(126.dp)
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(PulseColors.Surface)
+                .clip(RoundedCornerShape(9.dp))
+                .background(p.surface)
         ) {
             VideoThumbnail(uri = item.uri, modifier = Modifier.fillMaxSize())
             if (item.durationMs > 0L) {
-                DurationBadge(
-                    text = formatDuration(item.durationMs),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(5.dp)
-                )
+                DurationBadge(formatDuration(item.durationMs), Modifier.align(Alignment.BottomEnd).padding(5.dp))
             }
             if (item.resolutionLabel.isNotEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(4.dp),
                     color = Color.Black.copy(alpha = 0.68f),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(5.dp)
+                    modifier = Modifier.align(Alignment.TopStart).padding(5.dp)
                 ) {
-                    Text(
-                        text = item.resolutionLabel,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                    )
+                    Text(item.resolutionLabel, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
                 }
             }
         }
         Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = item.title,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = PulseColors.TextPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(item.title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = p.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val meta = listOfNotNull(
                 item.folderName.takeIf { it.isNotBlank() },
                 formatFileSize(item.sizeBytes).takeIf { it.isNotBlank() }
             ).joinToString(" · ")
             if (meta.isNotEmpty()) {
-                Text(
-                    text = meta,
-                    fontSize = 11.sp,
-                    color = PulseColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Text(meta, fontSize = 11.sp, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
 
 @Composable
-private fun VideoGridCard(
-    item: VideoItem,
-    onClick: () -> Unit
-) {
+private fun VideoGridCard(item: VideoItem, onClick: () -> Unit) {
+    val p = RumblexThemeTokens.palette
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(PulseColors.Surface)
+                .clip(RoundedCornerShape(10.dp))
+                .background(p.surface)
         ) {
             VideoThumbnail(uri = item.uri, modifier = Modifier.fillMaxSize())
             if (item.durationMs > 0L) {
-                DurationBadge(
-                    text = formatDuration(item.durationMs),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                )
+                DurationBadge(formatDuration(item.durationMs), Modifier.align(Alignment.BottomEnd).padding(5.dp))
             }
         }
         Spacer(modifier = Modifier.height(6.dp))
+        Text(item.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = p.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(
-            text = item.title,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = PulseColors.TextPrimary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = listOfNotNull(
-                item.resolutionLabel.takeIf { it.isNotEmpty() },
-                formatFileSize(item.sizeBytes).takeIf { it.isNotEmpty() }
-            ).joinToString(" · "),
+            text = listOfNotNull(item.resolutionLabel.takeIf { it.isNotEmpty() }, formatFileSize(item.sizeBytes).takeIf { it.isNotEmpty() }).joinToString(" · "),
             fontSize = 11.sp,
-            color = PulseColors.TextSecondary,
+            color = p.textSecondary,
             maxLines = 1
         )
     }
@@ -750,32 +647,23 @@ private fun FoldersView(
     onPickFile: () -> Unit,
     onSelectFolder: (VideoFolder) -> Unit
 ) {
+    val p = RumblexThemeTokens.palette
     if (!hasMediaPermission && folders.isEmpty()) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
+            modifier = Modifier.fillMaxSize().padding(24.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Icon(Icons.Rounded.Folder, contentDescription = null, tint = PulseColors.Secondary, modifier = Modifier.size(48.dp))
+            Icon(Icons.Rounded.Folder, contentDescription = null, tint = p.secondary, modifier = Modifier.size(44.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+            Text("Allow access to browse folders", color = p.textPrimary, fontWeight = FontWeight.SemiBold)
             Spacer(modifier = Modifier.height(12.dp))
-            Text("Grant access to browse folders", color = PulseColors.TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-            Spacer(modifier = Modifier.height(14.dp))
-            Button(
-                onClick = onRequestPermission,
-                colors = ButtonDefaults.buttonColors(containerColor = PulseColors.Primary),
-                shape = RoundedCornerShape(12.dp)
-            ) {
+            Button(onClick = onRequestPermission, colors = ButtonDefaults.buttonColors(containerColor = p.primary), shape = RoundedCornerShape(10.dp)) {
                 Text("Allow Video Access")
             }
             Spacer(modifier = Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = onPickFile,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, PulseColors.Outline)
-            ) {
-                Text("Pick File Manually", color = PulseColors.TextPrimary)
+            OutlinedButton(onClick = onPickFile, shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, p.outline)) {
+                Text("Open File", color = p.textPrimary)
             }
         }
         return
@@ -783,66 +671,38 @@ private fun FoldersView(
 
     LazyColumn(
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 92.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(folders, key = { it.name }) { folder ->
             Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = PulseColors.Surface,
-                border = BorderStroke(1.dp, PulseColors.Outline),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onSelectFolder(folder) }
+                shape = RoundedCornerShape(12.dp),
+                color = p.surface,
+                border = BorderStroke(1.dp, p.outline),
+                modifier = Modifier.fillMaxWidth().clickable { onSelectFolder(folder) }
             ) {
-                Row(
-                    modifier = Modifier.padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .width(84.dp)
+                            .width(80.dp)
                             .aspectRatio(16f / 10f)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(PulseColors.SurfaceElevated),
+                            .background(p.surfaceElevated),
                         contentAlignment = Alignment.Center
                     ) {
                         if (folder.coverUri != null) {
                             VideoThumbnail(uri = folder.coverUri, modifier = Modifier.fillMaxSize())
                         }
                         Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f))
-                                    )
-                                )
+                            modifier = Modifier.fillMaxSize().background(
+                                Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.5f)))
+                            )
                         )
-                        Icon(
-                            Icons.Rounded.Folder,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.9f),
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(6.dp)
-                                .size(18.dp)
-                        )
+                        Icon(Icons.Rounded.Folder, contentDescription = null, tint = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(5.dp).size(16.dp))
                     }
-                    Spacer(modifier = Modifier.width(14.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = folder.name,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = PulseColors.TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${folder.videos.size} video${if (folder.videos.size == 1) "" else "s"}",
-                            fontSize = 12.sp,
-                            color = PulseColors.TextSecondary
-                        )
+                        Text(folder.name, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${folder.videos.size} video${if (folder.videos.size == 1) "" else "s"}", fontSize = 12.sp, color = p.textSecondary)
                     }
                 }
             }
@@ -856,101 +716,69 @@ private fun StreamTab(
     onOpenUrl: (String) -> Unit,
     onRemoveUrl: (String) -> Unit
 ) {
+    val p = RumblexThemeTokens.palette
     var urlInput by remember { mutableStateOf("") }
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text(
-                text = "Network Stream",
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = PulseColors.TextPrimary
-            )
+            Text("Network Stream", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
             Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Play any direct MP4, MKV, or HLS (.m3u8) video URL.",
-                fontSize = 13.sp,
-                color = PulseColors.TextSecondary
-            )
+            Text("Direct MP4, MKV, or HLS (.m3u8) URL.", fontSize = 13.sp, color = p.textSecondary)
             Spacer(modifier = Modifier.height(12.dp))
             OutlinedTextField(
                 value = urlInput,
                 onValueChange = { urlInput = it },
                 singleLine = true,
-                placeholder = { Text("https://example.com/video.mp4", color = PulseColors.TextSecondary) },
-                leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null, tint = PulseColors.TextSecondary) },
-                shape = RoundedCornerShape(14.dp),
+                placeholder = { Text("https://example.com/video.mp4", color = p.textSecondary) },
+                leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null, tint = p.textSecondary) },
+                shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = PulseColors.Primary,
-                    unfocusedBorderColor = PulseColors.Outline,
-                    focusedContainerColor = PulseColors.Surface,
-                    unfocusedContainerColor = PulseColors.Surface
+                    focusedBorderColor = p.primary,
+                    unfocusedBorderColor = p.outline,
+                    focusedContainerColor = p.surface,
+                    unfocusedContainerColor = p.surface,
+                    focusedTextColor = p.textPrimary,
+                    unfocusedTextColor = p.textPrimary
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(10.dp))
             Button(
-                onClick = {
-                    val trimmed = urlInput.trim()
-                    if (trimmed.isNotEmpty()) {
-                        onOpenUrl(trimmed)
-                    }
-                },
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = PulseColors.Primary),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
+                onClick = { val trimmed = urlInput.trim(); if (trimmed.isNotEmpty()) onOpenUrl(trimmed) },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = p.primary),
+                modifier = Modifier.fillMaxWidth().height(46.dp)
             ) {
                 Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Play Stream", fontWeight = FontWeight.Bold)
+                Text("Play", fontWeight = FontWeight.SemiBold)
             }
         }
-
         if (recentStreams.isNotEmpty()) {
             item {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.History, contentDescription = null, tint = PulseColors.TextSecondary, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.History, contentDescription = null, tint = p.textSecondary, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "RECENT STREAMS",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp,
-                        color = PulseColors.TextSecondary
-                    )
+                    SectionLabel("Recent")
                 }
             }
             items(recentStreams, key = { it }) { url ->
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = PulseColors.Surface,
-                    border = BorderStroke(1.dp, PulseColors.Outline),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenUrl(url) }
+                    shape = RoundedCornerShape(10.dp),
+                    color = p.surface,
+                    border = BorderStroke(1.dp, p.outline),
+                    modifier = Modifier.fillMaxWidth().clickable { onOpenUrl(url) }
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Rounded.Link, contentDescription = null, tint = PulseColors.Secondary, modifier = Modifier.size(18.dp))
+                    Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Link, contentDescription = null, tint = p.secondary, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = url,
-                            fontSize = 12.sp,
-                            color = PulseColors.TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(onClick = { onRemoveUrl(url) }, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove", tint = PulseColors.TextSecondary, modifier = Modifier.size(16.dp))
+                        Text(url, fontSize = 12.sp, color = p.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { onRemoveUrl(url) }, modifier = Modifier.size(26.dp)) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove", tint = p.textSecondary, modifier = Modifier.size(16.dp))
                         }
                     }
                 }
@@ -960,60 +788,24 @@ private fun StreamTab(
 }
 
 @Composable
-private fun VideoThumbnail(
-    uri: Uri,
-    modifier: Modifier = Modifier
-) {
+private fun VideoThumbnail(uri: Uri, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val p = RumblexThemeTokens.palette
     var bitmap by remember(uri) { mutableStateOf<Bitmap?>(null) }
-
-    LaunchedEffect(uri) {
-        bitmap = VideoRepository.loadThumbnail(context, uri)
-    }
-
+    LaunchedEffect(uri) { bitmap = VideoRepository.loadThumbnail(context, uri) }
     val bmp = bitmap
     if (bmp != null) {
-        Image(
-            bitmap = bmp.asImageBitmap(),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = modifier
-        )
+        Image(bitmap = bmp.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
     } else {
-        Box(
-            modifier = modifier.background(
-                Brush.linearGradient(
-                    listOf(Color(0xFF1D212A), Color(0xFF12151B))
-                )
-            ),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.PlayArrow,
-                contentDescription = null,
-                tint = PulseColors.TextSecondary.copy(alpha = 0.45f),
-                modifier = Modifier.size(28.dp)
-            )
+        Box(modifier = modifier.background(p.surfaceElevated), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = p.textSecondary.copy(alpha = 0.45f), modifier = Modifier.size(26.dp))
         }
     }
 }
 
 @Composable
-private fun DurationBadge(
-    text: String,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = RoundedCornerShape(5.dp),
-        color = Color.Black.copy(alpha = 0.78f),
-        modifier = modifier
-    ) {
-        Text(
-            text = text,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Color.White,
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-        )
+private fun DurationBadge(text: String, modifier: Modifier = Modifier) {
+    Surface(shape = RoundedCornerShape(4.dp), color = Color.Black.copy(alpha = 0.78f), modifier = modifier) {
+        Text(text, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp))
     }
 }

@@ -30,32 +30,35 @@ jobs:
         run: ./gradlew assembleRelease --no-daemon
 
       - name: Rename release APK
-        run: cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/PulseCine-v1.1.0.apk
+        run: cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/Rumblex-v2.0.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PulseCine-release-apk
-          path: app/build/outputs/apk/release/PulseCine-v1.1.0.apk
+          name: Rumblex-release-apk
+          path: app/build/outputs/apk/release/Rumblex-v2.0.0.apk
 
-      - name: Publish GitHub Release v1.1.0
+      - name: Publish GitHub Release v2.0.0
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v1.1.0 >/dev/null 2>&1; then
-            gh release upload v1.1.0 app/build/outputs/apk/release/PulseCine-v1.1.0.apk --clobber
+          if gh release view v2.0.0 >/dev/null 2>&1; then
+            gh release upload v2.0.0 app/build/outputs/apk/release/Rumblex-v2.0.0.apk --clobber
           else
-            gh release create v1.1.0 app/build/outputs/apk/release/PulseCine-v1.1.0.apk \
-              --title "PulseCine v1.1.0 — Modern Video Player UI" \
-              --notes "## PulseCine v1.1.0
+            gh release create v2.0.0 app/build/outputs/apk/release/Rumblex-v2.0.0.apk \
+              --title "Rumblex v2.0.0" \
+              --notes "## Rumblex v2.0.0
 
-          Complete UI redesign modeled after modern mobile video players (MX Player / VLC style).
+          ### Fixed
+          - **Haptics continuous buzz fixed:** switched to a 2nd-order 80 Hz Butterworth low-pass filter, hard silence floor, stricter dialogue suppression, and non-overlapping resting gaps between bursts. Default feel is now **Punchy Only** (switchable to Balanced or Immersive).
+          - **System Back button fixed:** pressing the phone's Back button inside the player returns to the library instead of exiting the app (and also handles search/folder/tab navigation).
+          - Replaced tall rectangular slider thumbs with clean circular thumbs.
 
-          ### What's New
-          - **Modern Media-First Home Screen** with **Videos**, **Folders**, and **Stream** tabs, real device video thumbnails, duration badges, resolution tags, search, and **List / Grid** toggle.
-          - **Continue Watching** card with resume position saved automatically.
-          - **Haptics settings tucked cleanly away** in a modal bottom sheet (Settings gear icon on Home, Tune icon inside Player).
-          - **Upgraded Video Player**: custom auto-hiding controls, **left-swipe Brightness** & **right-swipe Volume** gestures, **double-tap ±10s seek**, playback speed selector (\`0.5×–2.0×\`), aspect mode toggle (\`FIT / ZOOM / FILL\`), and compact toggleable pulse meter.
-          - **Recent Streams** history and persistent haptic settings across app restarts."
+          ### Added
+          - Rebranded to **Rumblex** with a clean geometric icon (adaptive + monochrome).
+          - Dedicated **Settings** tab with **5 Themes** (Obsidian, AMOLED, Violet, Cyan, Light), **About** section (*Developed by Karthik*), and **MIT License**.
+          - **Horizontal swipe seek** (right forward / left back) and **pinch-to-zoom** (\`1.0×–3.0×\`) with unified multi-touch handling.
+          - **Picture-in-Picture (PiP)** + Auto-PiP, **Screen Lock**, **Loop**, **Mute**, **Subtitles (.srt/.vtt)**, **Sleep Timer**, and **Software Decoder** preference.
+          - Optional **HW Accel** toggle using Android's audio-coupled \`HapticGenerator\` when supported."
           fi

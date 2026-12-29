@@ -1,60 +1,58 @@
-# PulseCine
-
 <p align="center">
-  <img src="docs/app_icon.png" width="128" alt="PulseCine App Icon" />
+  <img src="docs/screenshots/banner.png" alt="Rumblex banner" width="100%" />
 </p>
 
 <p align="center">
-  <strong>Feel every engine roar, crash &amp; beat.</strong><br/>
-  A native Android haptic video player inspired by Apple TV's F1 haptic trailer — tuned for modern X-axis linear motors and <strong>Android 16 (API 36)</strong> PWLE envelope haptics.
-</p>
-
-<p align="center">
-  <a href="https://github.com/Karthikcoolb/PulseCine/releases/download/v1.1.0/PulseCine-v1.1.0.apk"><strong>⬇ Download PulseCine v1.1.0 APK</strong></a>
+  <a href="https://github.com/Karthikcoolb/PulseCine/releases/download/v2.0.0/Rumblex-v2.0.0.apk"><strong>Download Rumblex v2.0.0 APK</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/Karthikcoolb/PulseCine/releases/tag/v1.1.0">Release Notes</a>
+  <a href="https://github.com/Karthikcoolb/PulseCine/releases/tag/v2.0.0">Release Notes</a>
+  &nbsp;·&nbsp;
+  <a href="LICENSE">MIT License</a>
+</p>
+
+---
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/01-library.png" width="30%" alt="Rumblex video library" />
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/02-player.png" width="30%" alt="Rumblex video player with gestures and PiP" />
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/03-settings.png" width="30%" alt="Rumblex settings and haptics controls" />
 </p>
 
 ---
 
 ## Features
 
-- **Real-Time Audio-to-Haptics DSP** inside `Media3 / ExoPlayer` (`TeeAudioProcessor`):
-  - Splits audio into **sub-bass rumble** (`< 120 Hz`), **impact punch** (`120–320 Hz`), **RPM / engine texture** (`300–1400 Hz`), and **human dialogue** (`350–2600 Hz`) bands.
-  - **Onset / transient detector** delivers sharp impacts for gear shifts, crashes, wheel guns, and kick drums.
-  - **Adaptive gain tracking** keeps quiet trailers and loud action movies balanced.
-  - **Non-blocking background worker thread** so video/audio playback never stutters.
-- **Smart Dialogue Suppression**:
-  - Automatically dampens vibrations during talking scenes so explosions and engine roars hit much harder.
-- **4 Curated Haptic Profiles**:
-  - **F1 Racing** — continuous RPM-driven sharpness + exhaust rumble
-  - **Cinema** — deep rumbles + crisp transient impacts
-  - **Music** — beat-synced kick pulses
-  - **Subtle** — gentle background immersion
-- **Tiered Hardware Haptic Engine** (auto-detected on launch):
-  - **Tier 1 — Android 16 (API 36) PWLE Envelopes** (`BasicEnvelopeBuilder`) with continuous intensity + sharpness curves.
-  - **Tier 2 — Composition Primitives + Amplitude Waveforms** (Android 11–15 / X-axis linear motors).
-  - **Tier 3 — Amplitude Waveforms** (Android 8+).
-  - **Tier 4 — Basic Pulse** fallback.
-  - Uses `VibrationAttributes.USAGE_MEDIA` so HyperOS / Android treats feedback as media haptics.
-- **Sidecar `.ahap` Track Playback**:
-  - Load Apple Haptic and Audio Pattern (`.ahap`) JSON files synced to `ExoPlayer` timestamps for hand-crafted cinema experiences.
-- **Instant Haptic Demo Buttons**:
-  - Test your phone's motor immediately with *F1 Rev*, *Explosion*, *Pit Stop*, and *Heartbeat*.
-- **Bluetooth Delay Offset Slider** (`0–400 ms`) to align vibrations with wireless earbuds.
-- **Table-Mode Auto-Mute**:
-  - Uses the accelerometer to pause vibrations when your phone rests flat & still on a desk.
-- **Open Videos Anywhere**:
-  - Supports MP4, MKV, MOV, WEBM, direct MP4/HLS stream URLs, and *"Open with PulseCine"* from your Gallery or File Manager.
+- **Modern Video Player UI**
+  - Dedicated **Videos**, **Folders**, **Stream**, and **Settings** tabs.
+  - Real device thumbnails with resolution tags (`4K`, `1080p`, `720p`), duration badges, search, and List/Grid toggle.
+  - **Continue Watching** card with automatic resume position.
+  - **5 Themes:** Obsidian, AMOLED Black, Violet, Cyan, and Minimal Light.
+- **Gestures & Playback**
+  - **Horizontal swipe** right / left to seek forward or back with timestamp preview.
+  - **Vertical swipe** left / right side for Brightness and Volume.
+  - **Pinch out / in** to zoom smoothly (`1.0×` – `3.0×`) and pan when zoomed.
+  - **Double-tap** left / right for `±10s` seek.
+  - **Picture-in-Picture (PiP)** button + optional auto-PiP when pressing Home.
+  - Screen Lock, Loop, Mute, Sleep Timer, Playback Speed (`0.5×–2.0×`), Aspect Ratio (`FIT / ZOOM / FILL`), sidecar subtitles (`.srt` / `.vtt`), and Software Decoder fallback toggle.
+- **Clean, Non-Continuous Haptics Engine**
+  - **Punchy Only** default feel: stays completely quiet during dialogue and calm scenes, firing only on low-frequency drops, impacts, crashes, and heavy revs.
+  - Switchable between **Punchy Only**, **Balanced**, and **Immersive**.
+  - **2nd-order Butterworth 80 Hz biquad low-pass filter** + voice-band dialogue suppression + hard silence floor + enforced resting gaps between bursts.
+  - **Engine toggle:** **Smart DSP** or Android's hardware audio-coupled **`HapticGenerator`** (when supported by device hardware).
+  - Tiered output: Android 16 PWLE `BasicEnvelopeBuilder` → Composition Primitives → Amplitude Waveforms → Basic fallback.
+  - Sidecar **`.ahap`** track sync, Bluetooth latency offset (`0–400 ms`), sensitivity slider, and table auto-mute.
 
 ---
 
 ## Device Haptics Tips
 
-1. Go to **Settings → Sound & vibration → Haptic feedback** and make sure it is turned **ON**.
-2. Turn **Battery Saver OFF** while watching for full X-axis motor intensity.
-3. For wireless earbuds, increase **Bluetooth Audio Delay** (typically `+150 ms` to `+220 ms`).
-4. Check the **Device Hardware Card** on the home screen to see whether your ROM exposes Android 16 PWLE envelopes or X-axis primitives (`Tier 1` / `Tier 2`).
+1. Ensure **Settings → Sound & vibration → Haptic feedback** is turned **ON**.
+2. Turn **Battery Saver OFF** while watching for full linear motor strength.
+3. For wireless earbuds, set **Bluetooth Delay** to `+150 ms` – `+220 ms`.
 
 ---
 
@@ -65,10 +63,9 @@
 ```
 
 Output APK: `app/build/outputs/apk/release/app-release.apk`
-(Signed with debug keystore for easy sideloading during testing.)
 
-## Roadmap
+---
 
-- [ ] Offline pre-scan look-ahead pass (cached `.hapt` track per local video)
-- [ ] Companion Python script for SFX/dialogue stem separation → `.ahap` export
-- [ ] Optional Android `AudioPlaybackCapture` System-Wide mode for non-DRM apps
+## Credits & License
+
+**Developed by Karthik** · Licensed under the [MIT License](LICENSE).
